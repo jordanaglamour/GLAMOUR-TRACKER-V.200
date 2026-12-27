@@ -1,0 +1,1355 @@
+```html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GLAMOUR TRACKER v2.0 — Jordana Glamour</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #103b7a;
+      color: #FFFFFF;
+      font-family: "Courier New", Courier, monospace;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Low-resolution canvas upscaled with crisp pixel rendering (PS1/N64 aesthetic) */
+    #space-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      touch-action: none;
+    }
+
+    #space-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle CRT scanlines */
+    .scanlines {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0) 0px,
+        rgba(255, 255, 255, 0) 2px,
+        rgba(0, 0, 0, 0.16) 3px,
+        rgba(0, 0, 0, 0.16) 4px
+      );
+      z-index: 5;
+    }
+
+    .vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.45);
+      z-index: 6;
+    }
+
+    /* Compact Top HUD */
+    #hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+      gap: 10px;
+    }
+
+    .hud-brand {
+      background: rgba(11, 0, 31, 0.9);
+      border: 3px solid #FFE600;
+      box-shadow: 4px 4px 0px #FF2A85;
+      padding: 7px 12px;
+      pointer-events: auto;
+    }
+
+    #hud-title {
+      font-size: clamp(12px, 2.5vw, 17px);
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      color: #FFE600;
+      text-shadow: 2px 2px 0px #FF2A85;
+    }
+
+    #hud-subtitle {
+      font-size: clamp(9px, 1.8vw, 11px);
+      color: #00D4FF;
+      margin-top: 2px;
+      font-weight: bold;
+    }
+
+    .pixel-btn {
+      font-family: "Courier New", Courier, monospace;
+      font-weight: 900;
+      font-size: clamp(10px, 2vw, 13px);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 9px 14px;
+      border: 3px solid #FFE600;
+      background: #FF2A85;
+      color: #FFFFFF;
+      box-shadow: 3px 3px 0px #00D4FF;
+      cursor: pointer;
+      pointer-events: auto;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .pixel-btn:hover {
+      background: #ff4797;
+    }
+
+    .pixel-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px #00D4FF;
+    }
+
+    .pixel-btn.secondary {
+      background: rgba(11, 0, 31, 0.92);
+      border-color: #00D4FF;
+      color: #00D4FF;
+      box-shadow: 3px 3px 0px #FFE600;
+    }
+
+    .pixel-btn.warning {
+      background: #FFE600;
+      border-color: #FF2A85;
+      color: #0B001F;
+      box-shadow: 3px 3px 0px #FF2A85;
+    }
+
+    /* Compact Bottom Action Bar */
+    #hud-bottom {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      align-items: center;
+      z-index: 10;
+      width: max-content;
+      max-width: 94vw;
+    }
+
+    /* Small clickable marker above Jordana (no huge city box) */
+    #doll-tag {
+      position: absolute;
+      transform: translate(-50%, -155%);
+      background: #FF2A85;
+      color: #FFE600;
+      border: 2px solid #FFE600;
+      box-shadow: 2px 2px 0px #00D4FF;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 3px 7px;
+      cursor: pointer;
+      z-index: 12;
+      white-space: nowrap;
+      pointer-events: auto;
+      animation: floatTag 1.3s ease-in-out infinite;
+    }
+
+    @keyframes floatTag {
+      0%, 100% { margin-top: 0px; }
+      50% { margin-top: -5px; }
+    }
+
+    /* Retro Alert Modal (Spider-Man / Red tracker style) */
+    #alert-modal {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 0, 31, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    #alert-modal.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 390px;
+      background: #0B001F;
+      border: 4px solid #FFE600;
+      box-shadow: 8px 8px 0px #FF2A85, -4px -4px 0px #00D4FF;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .modal-badge {
+      display: inline-block;
+      background: #FF2A85;
+      color: #FFE600;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 4px 10px;
+      border: 2px solid #FFE600;
+      margin-bottom: 12px;
+      letter-spacing: 1px;
+    }
+
+    .modal-title {
+      font-size: clamp(16px, 4vw, 20px);
+      font-weight: 900;
+      color: #FFE600;
+      text-shadow: 2px 2px 0px #FF2A85;
+      margin-bottom: 10px;
+      line-height: 1.3;
+    }
+
+    .modal-text {
+      font-size: 13px;
+      color: #00D4FF;
+      margin-bottom: 18px;
+      line-height: 1.5;
+      font-weight: bold;
+    }
+
+    /* RPG Panic Dialogue Cut-scene (Collapsed Earth) */
+    #rpg-dialogue-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(25, 0, 12, 0.52);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px 16px 26px;
+      z-index: 35;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    #rpg-dialogue-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .rpg-box {
+      width: 100%;
+      max-width: 600px;
+      background: #0B001F;
+      border: 4px solid #FFE600;
+      box-shadow: 0 0 0 4px #FF2A85, 8px 8px 0px #00D4FF;
+      padding: 14px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      position: relative;
+      animation: panicPop 0.25s ease-out;
+    }
+
+    @keyframes panicPop {
+      0% { transform: scale(0.9) translateY(20px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    .portrait-frame {
+      width: 82px;
+      height: 82px;
+      min-width: 82px;
+      background: #2B000E;
+      border: 3px solid #00D4FF;
+      box-shadow: inset 0 0 12px rgba(255, 42, 133, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      animation: portraitShake 0.14s infinite;
+    }
+
+    @keyframes portraitShake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-1.5px, 1px); }
+      50% { transform: translate(1.5px, -1px); }
+      75% { transform: translate(-1px, -1.5px); }
+    }
+
+    .rpg-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .rpg-speaker {
+      display: inline-block;
+      background: #FF2A85;
+      color: #FFE600;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 3px 8px;
+      border: 2px solid #FFE600;
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+    }
+
+    #rpg-text {
+      font-size: clamp(13px, 2.5vw, 16px);
+      font-weight: 900;
+      color: #FFFFFF;
+      line-height: 1.45;
+      min-height: 52px;
+      text-shadow: 1px 1px 0px #FF2A85;
+    }
+
+    .rpg-footer {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 10px;
+      gap: 8px;
+    }
+
+    /* Hyperspace Warp HUD */
+    #warp-hud {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 25;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      padding: 20px;
+    }
+
+    #warp-hud.show {
+      opacity: 1;
+    }
+
+    .warp-label {
+      font-size: clamp(12px, 3vw, 19px);
+      font-weight: 900;
+      color: #FFE600;
+      text-shadow: 3px 3px 0px #FF2A85, -2px -2px 0px #00D4FF;
+      text-align: center;
+      letter-spacing: 2px;
+      margin-bottom: 16px;
+      background: rgba(11, 0, 31, 0.85);
+      padding: 8px 14px;
+      border: 2px solid #00D4FF;
+    }
+
+    .progress-track {
+      width: min(84vw, 360px);
+      height: 20px;
+      background: #0B001F;
+      border: 3px solid #FFE600;
+      box-shadow: 4px 4px 0px #FF2A85;
+      padding: 2px;
+    }
+
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: repeating-linear-gradient(
+        90deg,
+        #FF2A85 0px,
+        #FF2A85 10px,
+        #FFE600 10px,
+        #FFE600 20px,
+        #00D4FF 20px,
+        #00D4FF 30px
+      );
+    }
+
+    .glitch-text {
+      animation: textGlitch 0.25s infinite;
+    }
+
+    @keyframes textGlitch {
+      0% { text-shadow: 2px 0 #FF2A85, -2px 0 #00D4FF; transform: translate(0, 0); }
+      25% { text-shadow: -3px 1px #FF2A85, 2px -1px #00D4FF; transform: translate(1px, -1px); }
+      50% { text-shadow: 2px -2px #FFE600, -2px 2px #FF2A85; transform: translate(-1px, 1px); }
+      75% { text-shadow: -2px 0 #00D4FF, 3px 0 #FFE600; transform: translate(1px, 0); }
+      100% { text-shadow: 2px 0 #FF2A85, -2px 0 #00D4FF; transform: translate(0, 0); }
+    }
+
+    @media (max-width: 480px) {
+      .rpg-box {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .portrait-frame {
+        width: 68px;
+        height: 68px;
+        min-width: 68px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="space-canvas"></canvas>
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+
+    <!-- Compact Top HUD -->
+    <div id="hud-top">
+      <div class="hud-brand">
+        <div id="hud-title">GLAMOUR TRACKER</div>
+        <div id="hud-subtitle">v2.0 // JORDANA GLAMOUR</div>
+      </div>
+      <button id="btn-sound" class="pixel-btn secondary" type="button">SOM: ON</button>
+    </div>
+
+    <!-- Small floating marker above Jordana doll -->
+    <button id="doll-tag" type="button" style="opacity:0; pointer-events:none;">
+      ★ JORDANA
+    </button>
+
+    <!-- Bottom Action Bar -->
+    <div id="hud-bottom">
+      <button id="btn-focus" class="pixel-btn warning" type="button">★ FOCAR NA BONECA</button>
+      <button id="btn-back" class="pixel-btn" type="button" style="display:none;">← VOLTAR PARA A TERRA</button>
+    </div>
+
+    <!-- Hyperspace Warp Cut-scene HUD -->
+    <div id="warp-hud">
+      <div id="warp-label" class="warp-label">TRAÇANDO SINAL...</div>
+      <div class="progress-track">
+        <div id="warp-progress" class="progress-fill"></div>
+      </div>
+    </div>
+
+    <!-- Alert Modal (Original Earth -> Collapsed Earth) -->
+    <div id="alert-modal">
+      <div class="modal-box">
+        <div class="modal-badge">⚠ ALERTA DE RASTREAMENTO</div>
+        <div class="modal-title">NOVA LOCALIZAÇÃO ENCONTRADA!</div>
+        <div class="modal-text">
+          O sinal de <strong>JORDANA GLAMOUR</strong> perdeu conexão com Florianópolis e foi localizado em outro universo!
+        </div>
+        <button id="btn-view-loc" class="pixel-btn warning" type="button" style="width:100%; padding:12px;">
+          VER LOCALIZAÇÃO →
+        </button>
+      </div>
+    </div>
+
+    <!-- RPG Panic Dialogue Box (Collapsed Earth) -->
+    <div id="rpg-dialogue-overlay">
+      <div class="rpg-box">
+        <div class="portrait-frame">
+          <!-- Animated Pixel SVG Portrait of Panicked Jordana Glamour -->
+          <svg viewBox="0 0 16 16" width="64" height="64" style="image-rendering: pixelated;" aria-label="Jordana Glamour desesperada">
+            <rect x="0" y="0" width="16" height="16" fill="#2B000E"/>
+            <!-- Glitch sparks behind -->
+            <rect x="1" y="2" width="2" height="1" fill="#00D4FF"/>
+            <rect x="13" y="4" width="2" height="1" fill="#FF2A85"/>
+            <rect x="2" y="13" width="2" height="1" fill="#FFE600"/>
+            <!-- Hair (yellow neon) -->
+            <rect x="3" y="2" width="10" height="4" fill="#FFE600"/>
+            <rect x="2" y="4" width="2" height="8" fill="#FFE600"/>
+            <rect x="12" y="4" width="2" height="8" fill="#FFE600"/>
+            <!-- Face -->
+            <rect x="4" y="5" width="8" height="6" fill="#FFE0BD"/>
+            <!-- Shocked wide eyes -->
+            <rect x="5" y="6" width="2" height="2" fill="#FFFFFF"/>
+            <rect x="9" y="6" width="2" height="2" fill="#FFFFFF"/>
+            <rect x="5.6" y="6.6" width="1" height="1" fill="#0B001F"/>
+            <rect x="9.6" y="6.6" width="1" height="1" fill="#0B001F"/>
+            <!-- Raised worried brows -->
+            <rect x="5" y="5" width="2" height="0.8" fill="#FF2A85"/>
+            <rect x="9" y="5" width="2" height="0.8" fill="#FF2A85"/>
+            <!-- Sweat drop -->
+            <rect x="11" y="5" width="1" height="2" fill="#00D4FF"/>
+            <!-- Screaming mouth -->
+            <rect x="6.5" y="8.6" width="3" height="1.8" fill="#4A001F"/>
+            <rect x="7" y="8.8" width="2" height="0.5" fill="#FFFFFF"/>
+            <!-- Pink glamour dress shoulders -->
+            <rect x="4" y="11" width="8" height="5" fill="#FF2A85"/>
+            <rect x="6" y="11" width="4" height="2" fill="#00D4FF"/>
+          </svg>
+        </div>
+        <div class="rpg-content">
+          <div class="rpg-speaker">⚠ JORDANA GLAMOUR</div>
+          <div id="rpg-text"></div>
+          <div class="rpg-footer">
+            <button id="btn-close-dialogue" class="pixel-btn warning" type="button">FECHAR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // DOM REFERENCES
+      // ============================================================
+      const canvas = document.getElementById('space-canvas');
+      const ctx = canvas.getContext('2d');
+      const hudTitle = document.getElementById('hud-title');
+      const dollTag = document.getElementById('doll-tag');
+      const btnSound = document.getElementById('btn-sound');
+      const btnFocus = document.getElementById('btn-focus');
+      const btnBack = document.getElementById('btn-back');
+      const alertModal = document.getElementById('alert-modal');
+      const btnViewLoc = document.getElementById('btn-view-loc');
+      const warpHud = document.getElementById('warp-hud');
+      const warpLabel = document.getElementById('warp-label');
+      const warpProgress = document.getElementById('warp-progress');
+      const rpgOverlay = document.getElementById('rpg-dialogue-overlay');
+      const rpgText = document.getElementById('rpg-text');
+      const btnCloseDialogue = document.getElementById('btn-close-dialogue');
+
+      // ============================================================
+      // LOW-RES PIXELATED CANVAS SETUP
+      // ============================================================
+      let W = 320;
+      let H = 240;
+      let CX = 160;
+      let CY = 120;
+      let baseRadius = 72;
+
+      function resizeCanvas() {
+        const vw = Math.max(1, window.innerWidth);
+        const vh = Math.max(1, window.innerHeight);
+        // Low internal resolution upscaled via CSS for crisp PS1/N64 pixel look
+        const scale = Math.min(0.45, 360 / Math.max(vw, vh));
+        W = Math.max(220, Math.round(vw * scale));
+        H = Math.max(180, Math.round(vh * scale));
+        canvas.width = W;
+        canvas.height = H;
+        CX = W / 2;
+        CY = H / 2;
+        baseRadius = Math.min(W, H) * 0.34;
+        ctx.imageSmoothingEnabled = false;
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // ============================================================
+      // SYNTHESIZED WEB AUDIO API (SAFE TRY/CATCH)
+      // ============================================================
+      let audioCtx = null;
+      let soundOn = true;
+      let glitchInterval = null;
+
+      function initAudio() {
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+              audioCtx = new AudioContextClass();
+            }
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+        } catch (e) {}
+      }
+
+      function playBeep(freq, duration, type, volume) {
+        if (!soundOn) return;
+        try {
+          initAudio();
+          if (!audioCtx) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type || 'square';
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(volume || 0.05, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (e) {}
+      }
+
+      function playAlertSound() {
+        playBeep(880, 0.1, 'square', 0.05);
+        setTimeout(() => playBeep(660, 0.1, 'square', 0.05), 110);
+        setTimeout(() => playBeep(1040, 0.16, 'square', 0.05), 220);
+      }
+
+      function playWarpSound() {
+        if (!soundOn) return;
+        try {
+          initAudio();
+          if (!audioCtx) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(980, audioCtx.currentTime + 1.6);
+          gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.8);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 1.8);
+        } catch (e) {}
+      }
+
+      function playReturnWarpSound() {
+        if (!soundOn) return;
+        try {
+          initAudio();
+          if (!audioCtx) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(980, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(140, audioCtx.currentTime + 1.6);
+          gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.8);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 1.8);
+        } catch (e) {}
+      }
+
+      function playVoiceBlip() {
+        playBeep(360 + Math.random() * 280, 0.035, 'square', 0.03);
+      }
+
+      function startGlitchBuzz() {
+        stopGlitchBuzz();
+        glitchInterval = setInterval(() => {
+          if (state === 'GLITCH' && soundOn && Math.random() < 0.35) {
+            playBeep(90 + Math.random() * 260, 0.05, 'sawtooth', 0.02);
+          }
+        }, 420);
+      }
+
+      function stopGlitchBuzz() {
+        if (glitchInterval) {
+          clearInterval(glitchInterval);
+          glitchInterval = null;
+        }
+      }
+
+      // ============================================================
+      // GAME STATE
+      // ============================================================
+      // Florianópolis - SC, Brazil coordinates
+      const FLORIPA_LAT = -27.59 * (Math.PI / 180);
+      const FLORIPA_LON = -48.55 * (Math.PI / 180);
+
+      // States: EARTH | ZOOMING | MODAL | WARPING | GLITCH | GLITCH_ZOOM | DIALOGUE | RETURNING
+      let state = 'EARTH';
+      let rotY = -FLORIPA_LON + 0.15;
+      let rotX = -FLORIPA_LAT * 0.65;
+      let velY = 0;
+      let velX = 0;
+      let zoom = 1.0;
+      let autoSpin = true;
+
+      let isDragging = false;
+      let activePointerId = null;
+      let lastX = 0;
+      let lastY = 0;
+      let dragDistance = 0;
+
+      let dollVisible = false;
+      let dollScreenX = 0;
+      let dollScreenY = 0;
+
+      let zoomStartTime = 0;
+      let warpStartTime = 0;
+      const WARP_DURATION = 2200;
+
+      // Typewriter state for panicked dialogue
+      const PANIC_DIALOGUE = 'O quê? Onde eu estou? Que lugar é esse? Quem são essas pessoas? SOCORRO!';
+      let typewriterTimer = null;
+
+      function startTypewriter() {
+        if (typewriterTimer) clearInterval(typewriterTimer);
+        rpgText.textContent = '';
+        let idx = 0;
+        typewriterTimer = setInterval(() => {
+          if (idx < PANIC_DIALOGUE.length) {
+            rpgText.textContent += PANIC_DIALOGUE[idx];
+            if (PANIC_DIALOGUE[idx] !== ' ' && idx % 2 === 0) {
+              playVoiceBlip();
+            }
+            idx++;
+          } else {
+            clearInterval(typewriterTimer);
+            typewriterTimer = null;
+          }
+        }, 42);
+      }
+
+      function stopTypewriter() {
+        if (typewriterTimer) {
+          clearInterval(typewriterTimer);
+          typewriterTimer = null;
+        }
+      }
+
+      // ============================================================
+      // BACKGROUND: CLOUDS, EMBERS & HYPERSPACE STARS
+      // ============================================================
+      const clouds = [];
+      for (let i = 0; i < 12; i++) {
+        clouds.push({
+          x: Math.random(),
+          y: 0.08 + Math.random() * 0.72,
+          w: 0.10 + Math.random() * 0.13,
+          h: 0.035 + Math.random() * 0.03,
+          speed: 0.00018 + Math.random() * 0.00025,
+          alpha: 0.65 + Math.random() * 0.3
+        });
+      }
+
+      const embers = [];
+      const EMBER_COLORS = ['#FFB800', '#FF4500', '#FFE600', '#FF2A85'];
+      for (let i = 0; i < 65; i++) {
+        embers.push({
+          x: Math.random(),
+          y: Math.random(),
+          speedY: 0.0014 + Math.random() * 0.003,
+          driftX: (Math.random() - 0.5) * 0.0014,
+          size: Math.random() < 0.3 ? 3 : 2,
+          color: EMBER_COLORS[Math.floor(Math.random() * EMBER_COLORS.length)]
+        });
+      }
+
+      const stars = [];
+      const STAR_COLORS = ['#FFFFFF', '#FFE600', '#00D4FF', '#FF2A85'];
+      for (let i = 0; i < 130; i++) {
+        stars.push({
+          x: (Math.random() - 0.5) * 2.4,
+          y: (Math.random() - 0.5) * 2.4,
+          z: 0.15 + Math.random() * 1.45,
+          size: Math.random() < 0.3 ? 2 : 1,
+          color: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)]
+        });
+      }
+
+      function lerpColor(c1, c2, t) {
+        const k = Math.max(0, Math.min(1, t));
+        return [
+          Math.round(c1[0] + (c2[0] - c1[0]) * k),
+          Math.round(c1[1] + (c2[1] - c1[1]) * k),
+          Math.round(c1[2] + (c2[2] - c1[2]) * k)
+        ];
+      }
+
+      function rgbStr(c) {
+        return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+      }
+
+      function drawBackground(warpFactor, mixCollapse) {
+        const m = Math.max(0, Math.min(1, mixCollapse));
+
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+        const topCol = lerpColor([46, 168, 255], [43, 0, 14], m);
+        const midCol = lerpColor([135, 218, 255], [179, 0, 80], m);
+        const botCol = lerpColor([225, 245, 255], [255, 69, 0], m);
+        const horCol = lerpColor([255, 250, 230], [255, 184, 0], m);
+
+        skyGrad.addColorStop(0, rgbStr(topCol));
+        skyGrad.addColorStop(0.55, rgbStr(midCol));
+        skyGrad.addColorStop(0.86, rgbStr(botCol));
+        skyGrad.addColorStop(1, rgbStr(horCol));
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Drifting pixelated clouds on original blue-sky Earth
+        if (m < 0.8 && Math.abs(warpFactor) < 0.5) {
+          const alphaScale = (1 - m) * Math.max(0, 1 - Math.abs(warpFactor) * 1.5);
+          for (let i = 0; i < clouds.length; i++) {
+            const c = clouds[i];
+            c.x += c.speed;
+            if (c.x - c.w > 1.05) {
+              c.x = -c.w - 0.05;
+              c.y = 0.08 + Math.random() * 0.72;
+            }
+            const cx = Math.floor(c.x * W);
+            const cy = Math.floor(c.y * H);
+            const cw = Math.floor(c.w * W);
+            const ch = Math.floor(c.h * H);
+            ctx.fillStyle = 'rgba(255,255,255,' + (c.alpha * alphaScale).toFixed(2) + ')';
+            ctx.fillRect(cx, cy, cw, ch);
+            ctx.fillRect(cx + Math.floor(cw * 0.16), cy - Math.floor(ch * 0.5), Math.floor(cw * 0.5), Math.floor(ch * 0.6));
+            ctx.fillRect(cx + Math.floor(cw * 0.45), cy - Math.floor(ch * 0.3), Math.floor(cw * 0.36), Math.floor(ch * 0.4));
+          }
+        }
+
+        // Rising embers in the collapsing universe
+        if (m > 0.25) {
+          const now = performance.now();
+          for (let i = 0; i < embers.length; i++) {
+            const e = embers[i];
+            e.y -= e.speedY;
+            e.x += e.driftX + Math.sin(now * 0.004 + i) * 0.0004;
+            if (e.y < -0.05) {
+              e.y = 1.05;
+              e.x = Math.random();
+            }
+            if (e.x < -0.05) e.x = 1.05;
+            if (e.x > 1.05) e.x = -0.05;
+            ctx.fillStyle = e.color;
+            ctx.globalAlpha = Math.min(1, m * 0.9);
+            ctx.fillRect(Math.floor(e.x * W), Math.floor(e.y * H), e.size, e.size);
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Hyperspace streaking stars during warp cut-scenes
+        if (Math.abs(warpFactor) > 0.05) {
+          for (let i = 0; i < stars.length; i++) {
+            const s = stars[i];
+            s.z -= 0.05 * warpFactor;
+            if (warpFactor > 0 && s.z <= 0.08) {
+              s.z = 1.6;
+              s.x = (Math.random() - 0.5) * 2.2;
+              s.y = (Math.random() - 0.5) * 2.2;
+            } else if (warpFactor < 0 && s.z >= 1.65) {
+              s.z = 0.1;
+              s.x = (Math.random() - 0.5) * 2.2;
+              s.y = (Math.random() - 0.5) * 2.2;
+            }
+            const sx = CX + (s.x / s.z) * (W * 0.45);
+            const sy = CY + (s.y / s.z) * (H * 0.45);
+            const prevZ = Math.max(0.08, s.z + 0.18 * warpFactor);
+            const px = CX + (s.x / prevZ) * (W * 0.45);
+            const py = CY + (s.y / prevZ) * (H * 0.45);
+
+            ctx.strokeStyle = m > 0.5 ? (i % 2 === 0 ? '#FFB800' : '#FF2A85') : s.color;
+            ctx.lineWidth = s.size + 0.6;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(sx, sy);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // ============================================================
+      // PURE CANVAS 2D -> 3D SPHERE PROJECTION ENGINE
+      // ============================================================
+      function isLand(lat, lon) {
+        // South America
+        if (lat >= -55 && lat <= 12 && lon >= -81 && lon <= -34) {
+          if (lat >= -35 && lat <= 5 && lon >= -70 && lon <= -35) return true;
+          if (lat < -35 && lat >= -55 && lon >= -74 && lon <= -53) return true;
+          if (lat > 5 && lat <= 12 && lon >= -78 && lon <= -60) return true;
+          if (lat >= -22 && lat <= -5 && lon >= -81 && lon <= -65) return true;
+        }
+        // North & Central America
+        if (lat >= 15 && lat <= 68 && lon >= -145 && lon <= -60) {
+          if (lat >= 25 && lon >= -125 && lon <= -75) return true;
+          if (lat >= 45 && lon >= -140 && lon <= -60) return true;
+          if (lat >= 15 && lat < 25 && lon >= -108 && lon <= -86) return true;
+        }
+        // Europe
+        if (lat >= 36 && lat <= 68 && lon >= -10 && lon <= 45) return true;
+        // Africa
+        if (lat >= -34 && lat <= 35 && lon >= -18 && lon <= 50) {
+          if (lat >= 5 && lon >= -17 && lon <= 50) return true;
+          if (lat < 5 && lon >= 10 && lon <= 40) return true;
+        }
+        // Asia
+        if (lat >= 10 && lat <= 70 && lon >= 45 && lon <= 145) return true;
+        // Australia
+        if (lat >= -38 && lat <= -12 && lon >= 114 && lon <= 152) return true;
+        return false;
+      }
+
+      const spherePoints = [];
+      for (let latDeg = -84; latDeg <= 84; latDeg += 6) {
+        const lat = latDeg * (Math.PI / 180);
+        const cosLat = Math.cos(lat);
+        const sinLat = Math.sin(lat);
+        const stepLon = Math.max(6, Math.round(6 / Math.max(0.25, cosLat)));
+        for (let lonDeg = -180; lonDeg < 180; lonDeg += stepLon) {
+          const lon = lonDeg * (Math.PI / 180);
+          spherePoints.push({
+            x: cosLat * Math.sin(lon),
+            y: -sinLat,
+            z: cosLat * Math.cos(lon),
+            land: isLand(latDeg, lonDeg),
+            polar: Math.abs(latDeg) > 68,
+            latDeg: latDeg,
+            lonDeg: lonDeg
+          });
+        }
+      }
+
+      function projectPoint(x, y, z, radius, offsetX, offsetY) {
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+
+        const cosX = Math.cos(rotX);
+        const sinX = Math.sin(rotX);
+        const y2 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+
+        return {
+          sx: CX + x1 * radius + offsetX,
+          sy: CY + y2 * radius + offsetY,
+          z: z2
+        };
+      }
+
+      function drawJordanaDoll(x, y, scale, isGlitchPlanet) {
+        const s = Math.max(1.15, scale);
+        ctx.save();
+        ctx.translate(Math.floor(x), Math.floor(y));
+
+        const bob = Math.sin(performance.now() * 0.008) * 2;
+        ctx.translate(0, bob);
+
+        // Pulsing reticle
+        const pulse = (Math.sin(performance.now() * 0.01) + 1) * 0.5;
+        ctx.strokeStyle = isGlitchPlanet ? '#FF2A85' : '#FFE600';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, (6 + pulse * 4) * s * 0.58, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Pink dress (or cyan glitch variant)
+        ctx.fillStyle = isGlitchPlanet ? '#00D4FF' : '#FF2A85';
+        ctx.fillRect(-3 * s, -2 * s, 6 * s, 6 * s);
+
+        // Head
+        ctx.fillStyle = '#FFE0BD';
+        ctx.fillRect(-2.5 * s, -7 * s, 5 * s, 5 * s);
+
+        // Yellow neon hair
+        ctx.fillStyle = isGlitchPlanet ? '#FF2A85' : '#FFE600';
+        ctx.fillRect(-3.5 * s, -8.5 * s, 7 * s, 3 * s);
+        ctx.fillRect(-3.5 * s, -6 * s, 1.5 * s, 4 * s);
+        ctx.fillRect(2 * s, -6 * s, 1.5 * s, 4 * s);
+
+        // Electric blue sunglasses
+        ctx.fillStyle = '#00D4FF';
+        ctx.fillRect(-2 * s, -5.5 * s, 4 * s, 1.5 * s);
+
+        // Legs
+        ctx.fillStyle = '#FFE600';
+        ctx.fillRect(-2 * s, 4 * s, 1.5 * s, 2.5 * s);
+        ctx.fillRect(0.5 * s, 4 * s, 1.5 * s, 2.5 * s);
+
+        ctx.restore();
+      }
+
+      function drawPlanet(isGlitchPlanet, scaleMultiplier, shakeAmount) {
+        const radius = baseRadius * zoom * scaleMultiplier;
+        const offsetX = shakeAmount > 0 ? (Math.random() - 0.5) * shakeAmount * 2 : 0;
+        const offsetY = shakeAmount > 0 ? (Math.random() - 0.5) * shakeAmount * 2 : 0;
+
+        // Atmospheric glow
+        const grad = ctx.createRadialGradient(
+          CX + offsetX, CY + offsetY, radius * 0.85,
+          CX + offsetX, CY + offsetY, radius * 1.25
+        );
+        if (isGlitchPlanet) {
+          grad.addColorStop(0, 'rgba(255, 69, 0, 0.6)');
+          grad.addColorStop(0.55, 'rgba(255, 184, 0, 0.25)');
+          grad.addColorStop(1, 'rgba(43, 0, 14, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(155, 226, 255, 0.65)');
+          grad.addColorStop(0.55, 'rgba(46, 168, 255, 0.25)');
+          grad.addColorStop(1, 'rgba(46, 168, 255, 0)');
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(CX + offsetX, CY + offsetY, radius * 1.25, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Base sphere body
+        ctx.fillStyle = isGlitchPlanet ? '#2B0900' : '#0055B3';
+        ctx.beginPath();
+        ctx.arc(CX + offsetX, CY + offsetY, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        const dotSize = Math.max(2, Math.round(radius * 0.095));
+        const now = performance.now();
+        const glitchBurst = isGlitchPlanet && Math.sin(now * 0.02) > 0.65;
+
+        for (let i = 0; i < spherePoints.length; i++) {
+          const pt = spherePoints[i];
+          const proj = projectPoint(pt.x, pt.y, pt.z, radius, offsetX, offsetY);
+
+          if (proj.z > -0.05) {
+            const light = Math.max(0.35, Math.min(1, proj.z * 0.9 + 0.25));
+
+            if (isGlitchPlanet) {
+              if (pt.polar) {
+                ctx.fillStyle = (i + Math.floor(now * 0.01)) % 11 === 0 ? '#FFB800' : '#8C7A70';
+              } else if (pt.land) {
+                const isLavaCrack = Math.abs(Math.sin(pt.latDeg * 0.22 + pt.lonDeg * 0.14)) < 0.11;
+                if (isLavaCrack) {
+                  ctx.fillStyle = Math.sin(now * 0.015 + i) > 0 ? '#FFB800' : '#FF4500';
+                } else if (i % 29 === 0) {
+                  ctx.fillStyle = '#241816';
+                } else {
+                  ctx.fillStyle = light > 0.6 ? '#6E5A52' : '#4A3832';
+                }
+              } else {
+                const isMagmaGlow = (i + Math.floor(now * 0.008)) % 19 === 0;
+                ctx.fillStyle = isMagmaGlow ? '#FF4500' : (light > 0.62 ? '#611D00' : '#330A00');
+              }
+
+              if (glitchBurst && i % 23 === 0) {
+                ctx.fillStyle = Math.random() < 0.5 ? '#FF2A85' : '#00D4FF';
+              }
+              const jitterX = glitchBurst && (i % 7 === 0) ? (Math.random() - 0.5) * 10 : 0;
+              ctx.fillRect(
+                Math.floor(proj.sx - dotSize / 2 + jitterX),
+                Math.floor(proj.sy - dotSize / 2),
+                dotSize,
+                dotSize
+              );
+            } else {
+              // Original Earth colors
+              if (pt.polar) {
+                ctx.fillStyle = '#FFFFFF';
+              } else if (pt.land) {
+                const isDesert = (pt.latDeg >= 16 && pt.latDeg <= 30 && pt.lonDeg >= -16 && pt.lonDeg <= 46) || (i % 19 === 0);
+                ctx.fillStyle = isDesert ? '#E8C872' : (light > 0.62 ? '#33CC5A' : '#22B14C');
+              } else {
+                ctx.fillStyle = light > 0.62 ? '#0099FF' : '#0066CC';
+              }
+              ctx.fillRect(
+                Math.floor(proj.sx - dotSize / 2),
+                Math.floor(proj.sy - dotSize / 2),
+                dotSize,
+                dotSize
+              );
+            }
+          }
+        }
+
+        // Horizontal RGB/slice glitch bars on collapsed planet
+        if (isGlitchPlanet && Math.random() < 0.45) {
+          const sliceY = CY + (Math.random() - 0.5) * radius * 1.6;
+          const sliceH = 2 + Math.random() * 5;
+          ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,184,0,0.45)' : 'rgba(255,42,133,0.42)';
+          ctx.fillRect(CX - radius, sliceY, radius * 2, sliceH);
+        }
+
+        // Jordana Glamour 3D-projected avatar
+        const dx = Math.cos(FLORIPA_LAT) * Math.sin(FLORIPA_LON);
+        const dy = -Math.sin(FLORIPA_LAT);
+        const dz = Math.cos(FLORIPA_LAT) * Math.cos(FLORIPA_LON);
+        const dollProj = projectPoint(dx, dy, dz, radius * 1.03, offsetX, offsetY);
+
+        const canShowDoll = (state === 'EARTH' || state === 'ZOOMING' || state === 'GLITCH' || state === 'GLITCH_ZOOM' || state === 'DIALOGUE');
+        if (dollProj.z > 0.15 && canShowDoll) {
+          dollVisible = true;
+          dollScreenX = dollProj.sx;
+          dollScreenY = dollProj.sy;
+          drawJordanaDoll(dollProj.sx, dollProj.sy, Math.max(1.15, radius / 65), isGlitchPlanet);
+
+          const rect = canvas.getBoundingClientRect();
+          const cssX = (dollProj.sx / W) * rect.width;
+          const cssY = (dollProj.sy / H) * rect.height;
+          dollTag.style.left = cssX + 'px';
+          dollTag.style.top = cssY + 'px';
+          dollTag.style.opacity = '1';
+          dollTag.style.pointerEvents = 'auto';
+          dollTag.textContent = isGlitchPlanet ? '⚠ JORDANA?!' : '★ JORDANA';
+        } else {
+          dollVisible = false;
+          dollTag.style.opacity = '0';
+          dollTag.style.pointerEvents = 'none';
+        }
+      }
+
+      // ============================================================
+      // INTERACTIONS: POINTER EVENTS (DESKTOP + MOBILE)
+      // ============================================================
+      function triggerDollZoom() {
+        if (state === 'EARTH') {
+          initAudio();
+          playBeep(520, 0.1, 'square', 0.05);
+          autoSpin = false;
+          state = 'ZOOMING';
+          zoomStartTime = performance.now();
+          btnFocus.style.display = 'none';
+        } else if (state === 'GLITCH') {
+          initAudio();
+          playBeep(260, 0.12, 'sawtooth', 0.05);
+          setTimeout(() => playBeep(190, 0.16, 'sawtooth', 0.05), 110);
+          autoSpin = false;
+          state = 'GLITCH_ZOOM';
+          zoomStartTime = performance.now();
+          btnFocus.style.display = 'none';
+          btnBack.style.display = 'none';
+        }
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state !== 'EARTH' && state !== 'GLITCH') return;
+        initAudio();
+        isDragging = true;
+        activePointerId = e.pointerId;
+        autoSpin = false;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        dragDistance = 0;
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!isDragging || e.pointerId !== activePointerId) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        dragDistance += Math.abs(dx) + Math.abs(dy);
+        rotY += dx * 0.011;
+        rotX += dy * 0.011;
+        rotX = Math.max(-1.25, Math.min(1.25, rotX));
+        velY = dx * 0.002;
+        velX = dy * 0.001;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+
+      function endDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        if (e && dragDistance < 10 && (state === 'EARTH' || state === 'GLITCH') && dollVisible) {
+          const rect = canvas.getBoundingClientRect();
+          const cx = ((e.clientX - rect.left) / rect.width) * W;
+          const cy = ((e.clientY - rect.top) / rect.height) * H;
+          const dist = Math.hypot(cx - dollScreenX, cy - dollScreenY);
+          if (dist < 32) {
+            triggerDollZoom();
+          }
+        }
+        activePointerId = null;
+      }
+
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      // Button events
+      dollTag.addEventListener('click', triggerDollZoom);
+      btnFocus.addEventListener('click', triggerDollZoom);
+
+      btnSound.addEventListener('click', () => {
+        soundOn = !soundOn;
+        btnSound.textContent = soundOn ? 'SOM: ON' : 'SOM: OFF';
+        if (soundOn) playBeep(740, 0.08, 'square', 0.04);
+      });
+
+      btnViewLoc.addEventListener('click', () => {
+        alertModal.classList.remove('show');
+        warpLabel.textContent = 'TRAÇANDO SINAL...';
+        warpHud.classList.add('show');
+        warpProgress.style.width = '0%';
+        state = 'WARPING';
+        warpStartTime = performance.now();
+        playWarpSound();
+      });
+
+      btnCloseDialogue.addEventListener('click', () => {
+        stopTypewriter();
+        rpgOverlay.classList.remove('show');
+        state = 'GLITCH';
+        zoom = 1.0;
+        btnFocus.style.display = 'inline-block';
+        btnBack.style.display = 'inline-block';
+      });
+
+      btnBack.addEventListener('click', () => {
+        if (state !== 'GLITCH') return;
+        initAudio();
+        stopGlitchBuzz();
+        stopTypewriter();
+        rpgOverlay.classList.remove('show');
+        btnBack.style.display = 'none';
+        btnFocus.style.display = 'none';
+        dollTag.style.opacity = '0';
+        dollTag.style.pointerEvents = 'none';
+        warpLabel.textContent = 'RETORNANDO PARA A TERRA...';
+        warpHud.classList.add('show');
+        warpProgress.style.width = '0%';
+        state = 'RETURNING';
+        warpStartTime = performance.now();
+        playReturnWarpSound();
+      });
+
+      // ============================================================
+      // MAIN ANIMATION LOOP
+      // ============================================================
+      function animate(now) {
+        if (!now) now = performance.now();
+
+        if (state === 'EARTH') {
+          if (autoSpin) {
+            rotY += 0.004;
+          } else if (!isDragging) {
+            rotY += velY;
+            rotX += velX;
+            velY *= 0.94;
+            velX *= 0.94;
+          }
+          zoom += (1.0 - zoom) * 0.1;
+          drawBackground(0, 0);
+          drawPlanet(false, 1.0, 0);
+
+        } else if (state === 'ZOOMING') {
+          const targetRotY = -FLORIPA_LON;
+          const targetRotX = -FLORIPA_LAT;
+          rotY += (targetRotY - rotY) * 0.1;
+          rotX += (targetRotX - rotX) * 0.1;
+          zoom += (1.6 - zoom) * 0.08;
+
+          drawBackground(0, 0);
+          drawPlanet(false, 1.0, 0);
+
+          if (now - zoomStartTime > 1200) {
+            state = 'MODAL';
+            alertModal.classList.add('show');
+            playAlertSound();
+          }
+
+        } else if (state === 'MODAL') {
+          drawBackground(0, 0);
+          drawPlanet(false, 1.0, 0);
+
+        } else if (state === 'WARPING') {
+          const p = Math.min(1, (now - warpStartTime) / WARP_DURATION);
+          warpProgress.style.width = Math.floor(p * 100) + '%';
+          if (p > 0.45) {
+            warpLabel.textContent = 'SALTANDO PARA OUTRO UNIVERSO...';
+          }
+          const intensity = Math.sin(p * Math.PI);
+          drawBackground(1 + intensity * 3.0, p);
+
+          if (p < 0.34) {
+            drawPlanet(false, Math.max(0.06, 1 - p / 0.34), p * 8);
+          } else if (p > 0.62) {
+            const grow = (p - 0.62) / 0.38;
+            drawPlanet(true, 0.12 + grow * 0.88, (1 - grow) * 10);
+          }
+
+          if (p >= 1) {
+            warpHud.classList.remove('show');
+            state = 'GLITCH';
+            zoom = 1.0;
+            rotY = -FLORIPA_LON;
+            rotX = -FLORIPA_LAT * 0.65;
+            autoSpin = true;
+            hudTitle.textContent = 'TRACKER // ERR_404';
+            hudTitle.classList.add('glitch-text');
+            btnFocus.style.display = 'inline-block';
+            btnBack.style.display = 'inline-block';
+            startGlitchBuzz();
+          }
+
+        } else if (state === 'GLITCH') {
+          if (autoSpin) {
+            rotY += 0.006;
+          } else if (!isDragging) {
+            rotY += velY;
+            rotX += velX;
+            velY *= 0.94;
+            velX *= 0.94;
+          }
+          zoom += (1.0 - zoom) * 0.1;
+          drawBackground(0, 1);
+          drawPlanet(true, 1.0, Math.random() < 0.3 ? 3 : 0);
+
+        } else if (state === 'GLITCH_ZOOM') {
+          const targetRotY = -FLORIPA_LON;
+          const targetRotX = -FLORIPA_LAT;
+          rotY += (targetRotY - rotY) * 0.12;
+          rotX += (targetRotX - rotX) * 0.12;
+          zoom += (1.75 - zoom) * 0.09;
+
+          drawBackground(0, 1);
+          drawPlanet(true, 1.0, 5);
+
+          if (now - zoomStartTime > 1050) {
+            state = 'DIALOGUE';
+            rpgOverlay.classList.add('show');
+            startTypewriter();
+          }
+
+        } else if (state === 'DIALOGUE') {
+          drawBackground(0, 1);
+          drawPlanet(true, 1.0, 2);
+
+        } else if (state === 'RETURNING') {
+          const p = Math.min(1, (now - warpStartTime) / WARP_DURATION);
+          warpProgress.style.width = Math.floor(p * 100) + '%';
+          if (p > 0.5) {
+            warpLabel.textContent = 'RECALIBRANDO: FLORIANÓPOLIS';
+          }
+          const intensity = Math.sin(p * Math.PI);
+          drawBackground(-(1 + intensity * 3.0), 1 - p);
+
+          if (p < 0.34) {
+            drawPlanet(true, Math.max(0.06, 1 - p / 0.34), p * 10);
+          } else if (p > 0.6) {
+            const grow = (p - 0.6) / 0.4;
+            drawPlanet(false, 0.12 + grow * 0.88, (1 - grow) * 10);
+          }
+
+          if (p >= 1) {
+            warpHud.classList.remove('show');
+            state = 'EARTH';
+            rotY = -FLORIPA_LON + 0.15;
+            rotX = -FLORIPA_LAT * 0.65;
+            zoom = 1.0;
+            autoSpin = true;
+            hudTitle.textContent = 'GLAMOUR TRACKER';
+            hudTitle.classList.remove('glitch-text');
+            btnFocus.style.display = 'inline-block';
+          }
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
+```
